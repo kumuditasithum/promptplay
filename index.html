@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PromptPlay: browser games made with AI</title>
+<style>
+:root{--bg:#eef0ff;--card:#fff;--ink:#1b1650;--hot:#c4286f;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#14113a;--card:#221d55;--ink:#f1efff;--hot:#ff79b4;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:920px;margin:auto;padding:24px 16px}
+h1{font-size:clamp(2.5rem,9vw,4.5rem);margin:0;color:var(--hot)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
+.card{background:var(--card);border:2px solid var(--ink);border-radius:8px;overflow:hidden;color:inherit;text-decoration:none}
+.card:hover,.card:focus-visible{outline:4px solid var(--hot)}
+.art{height:130px;display:grid;place-items:center;font-size:64px;background:linear-gradient(135deg,#5b4bd6,#e0488b)}
+.art img{width:100%;height:100%;object-fit:cover}
+.card div+div{padding:12px}
+form{display:grid;gap:10px;max-width:460px}
+input,select,button{font:inherit;padding:10px;border:2px solid var(--ink);border-radius:6px;background:var(--card);color:var(--ink)}
+button{background:var(--ink);color:var(--bg);cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+<h1>PromptPlay</h1>
+<p>Browser games people made with Claude and ChatGPT. Click one to play.</p>
+<div class="grid" id="games"></div>
+<h2>Add your game</h2>
+<form id="form">
+  <input name="title" placeholder="Game name" maxlength="60" required>
+  <input name="url" type="url" placeholder="Game link (https://...)" maxlength="300" required>
+  <input name="image" type="url" placeholder="Image link (optional)" maxlength="300">
+  <select name="ai"><option>Claude</option><option>ChatGPT</option></select>
+  <button>Send for review</button>
+  <p id="msg" role="status"></p>
+</form>
+</main>
+<script>
+// Paste your Supabase values here
+const SUPABASE_URL = "";
+const SUPABASE_KEY = ""; // publishable (anon) key only, never the secret key
+
+const starters = [
+  {title:"Sumplete",url:"https://sumplete.com",ai:"ChatGPT",icon:"🔢"},
+  {title:"Bike Around NYC",url:"https://bikearoundnyc.com",ai:"Claude",icon:"🚲"},
+  {title:"Ruhrside",url:"https://ruhrside.com",ai:"Claude",icon:"🏙️"},
+  {title:"Blue Velocity",url:"https://bluevelocity.vercel.app",ai:"Claude",icon:"🌊"},
+  {title:"Beyond the Blue",url:"https://beyond-the-blue.vercel.app",ai:"Claude",icon:"🐬"}
+];
+
+function el(tag, cls, text){
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  return e;
+}
+function add(g){
+  if (!/^https:\/\//i.test(g.url)) return;
+  const a = el("a","card");
+  a.href = g.url; a.target = "_blank"; a.rel = "noopener noreferrer ugc";
+  const art = el("div","art", g.icon || "🎮");
+  if (g.image && /^https:\/\//i.test(g.image)) {
+    const img = el("img"); img.alt = "";
+    img.onerror = () => art.textContent = "🎮";
+    img.src = g.image;
+    art.replaceChildren(img);
+  }
+  const info = el("div");
+  info.append(el("strong","",g.title), el("br"), el("small","","Made with " + g.ai));
+  a.append(art, info);
+  document.getElementById("games").append(a);
+}
+starters.forEach(add);
+
+const api = SUPABASE_URL + "/rest/v1/games";
+const headers = {apikey: SUPABASE_KEY, "Content-Type": "application/json"};
+const msg = document.getElementById("msg");
+
+if (SUPABASE_URL) {
+  fetch(api + "?select=title,url,image,ai&approved=eq.true&order=created_at.desc", {headers})
+    .then(r => { if (!r.ok) throw 0; return r.json(); })
+    .then(list => list.forEach(add))
+    .catch(() => msg.textContent = "Couldn’t load community games. Refresh to try again.");
+}
+
+document.getElementById("form").onsubmit = async e => {
+  e.preventDefault();
+  const form = e.target;
+  const data = Object.fromEntries(new FormData(form));
+  if (!SUPABASE_URL) return msg.textContent = "Submissions aren’t set up yet.";
+  if (!data.url.startsWith("https://")) return msg.textContent = "The link must start with https://";
+  try {
+    const r = await fetch(api, {method:"POST", headers, body:JSON.stringify(data)});
+    if (!r.ok) throw 0;
+    form.reset();
+    msg.textContent = "Sent. It will appear after review.";
+  } catch {
+    msg.textContent = "Couldn’t send. Check the links and try again.";
+  }
+};
+</script>
+</body>
+</html>
